@@ -91,6 +91,12 @@ class ObdClient {
 
     private void connectAndPoll() throws Exception {
         BluetoothAdapter ad = BluetoothAdapter.getDefaultAdapter();
+        if (ad != null && !ad.isEnabled()) { // switch it on by ourselves and wait for it
+            cb.onStatus("OBD: turning Bluetooth on...");
+            try { ad.enable(); } catch (Exception ignored) { }
+            for (int i = 0; i < 20 && !ad.isEnabled(); i++) sleep(500);
+            if (ad.isEnabled()) sleep(1000);
+        }
         if (ad == null || !ad.isEnabled()) {
             cb.onStatus("OBD: Bluetooth is off");
             return;

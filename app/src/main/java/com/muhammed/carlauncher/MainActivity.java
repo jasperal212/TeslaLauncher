@@ -1634,6 +1634,57 @@ public class MainActivity extends Activity implements LocationListener {
 
     /** Looks for Bluetooth devices with the tablet's own Bluetooth (not the car's phone module) and pairs the one you tap. */
     void scanObd() {
+        ensureBluetooth(new Runnable() {
+            public void run() {
+                scanObdNow();
+            }
+        });
+    }
+
+    /** Turns the unit's Bluetooth on by itself (no system settings), then runs the action. */
+    void ensureBluetooth(final Runnable then) {
+        final BluetoothAdapter a = BluetoothAdapter.getDefaultAdapter();
+        if (a == null) {
+            toast("\u26A0 No Bluetooth found on this unit");
+            return;
+        }
+        if (a.isEnabled()) {
+            then.run();
+            return;
+        }
+        boolean started = false;
+        try {
+            started = a.enable();
+        } catch (Exception ignored) {
+        }
+        if (!started) { // some head units block it: ask the system once
+            try {
+                startActivity(new Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE));
+            } catch (Exception e) {
+                openSystem(Settings.ACTION_BLUETOOTH_SETTINGS);
+            }
+        }
+        toast("Turning Bluetooth on...");
+        final Handler h = new Handler();
+        final int[] tries = {0};
+        h.postDelayed(new Runnable() {
+            public void run() {
+                if (a.isEnabled()) {
+                    h.postDelayed(new Runnable() {
+                        public void run() {
+                            then.run();
+                        }
+                    }, 800);
+                } else if (++tries[0] < 24) {
+                    h.postDelayed(this, 500);
+                } else {
+                    toast("\u26A0 Bluetooth would not turn on. Turn it on in the unit settings.");
+                }
+            }
+        }, 500);
+    }
+
+    void scanObdNow() {
         final BluetoothAdapter a = BluetoothAdapter.getDefaultAdapter();
         if (a == null || !a.isEnabled()) {
             toast("Bluetooth is off");
