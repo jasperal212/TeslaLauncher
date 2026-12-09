@@ -1591,6 +1591,11 @@ public class MainActivity extends Activity implements LocationListener {
 
     /** Picks the OBD adapter by hand, for adapters whose name is not recognised. */
     void chooseObd() {
+        scanObd();
+    }
+
+    /** Already-paired devices, plus typing an adapter address by hand. */
+    void pairedList() {
         final List<String> names = new ArrayList<String>();
         final List<String> addresses = new ArrayList<String>();
         names.add("\u2728 Automatic");
@@ -1612,16 +1617,38 @@ public class MainActivity extends Activity implements LocationListener {
                         useObd(addresses.get(which));
                     }
                 })
-                .setPositiveButton("\uD83D\uDD0D Scan + pair", new DialogInterface.OnClickListener() {
+                .setPositiveButton("\uD83D\uDD0D Scan", new DialogInterface.OnClickListener() {
                     public void onClick(DialogInterface d, int w) {
                         scanObd();
                     }
                 })
-                .setNeutralButton("Bluetooth \u2699", new DialogInterface.OnClickListener() {
+                .setNeutralButton("MAC \u270F", new DialogInterface.OnClickListener() {
                     public void onClick(DialogInterface d, int w) {
-                        openSystem(Settings.ACTION_BLUETOOTH_SETTINGS);
+                        askMac();
                     }
                 })
+                .show();
+    }
+
+    /** Type the adapter's Bluetooth address (like 00:1D:A5:68:98:8B) when it cannot be found by scanning. */
+    private void askMac() {
+        final EditText box = new EditText(this);
+        box.setHint("00:1D:A5:68:98:8B");
+        new AlertDialog.Builder(this)
+                .setTitle("MAC")
+                .setView(box)
+                .setPositiveButton("OK", new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface x, int w) {
+                        String t = box.getText().toString().trim().toUpperCase();
+                        if (BluetoothAdapter.checkBluetoothAddress(t)) {
+                            useObd(t);
+                            toast("OBD: " + t);
+                        } else {
+                            toast("Wrong address");
+                        }
+                    }
+                })
+                .setNegativeButton("\u2716", null)
                 .show();
     }
 
@@ -1700,18 +1727,44 @@ public class MainActivity extends Activity implements LocationListener {
         final int[] pinIdx = {0};
         final BluetoothDevice[] pairing = {null};
         final android.os.Handler h = new android.os.Handler();
+        final boolean[] open = {true};
+        final AlertDialog[] dlg = {null};
         final android.content.BroadcastReceiver rx = new android.content.BroadcastReceiver() {
             public void onReceive(Context c, Intent i) {
                 String act = i.getAction();
+                if (BluetoothAdapter.ACTION_DISCOVERY_FINISHED.equals(act)) {
+                    if (open[0]) { // keep searching until the window is closed
+                        if (dlg[0] != null) dlg[0].setTitle("\uD83D\uDD0D " + found.size() + " ...");
+                        h.postDelayed(new Runnable() {
+                            public void run() {
+                                try {
+                                    if (open[0] && !a.isDiscovering()) a.startDiscovery();
+                                } catch (Throwable ignored) {
+                                }
+                            }
+                        }, 1000);
+                    }
+                    return;
+                }
                 final BluetoothDevice d = i.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE);
                 if (d == null) return;
-                if (BluetoothDevice.ACTION_FOUND.equals(act)) {
-                    for (BluetoothDevice x : found) if (x.getAddress().equals(d.getAddress())) return;
+                if (BluetoothDevice.ACTION_FOUND.equals(act) || BluetoothDevice.ACTION_NAME_CHANGED.equals(act)) {
+                    for (int k = 0; k < found.size(); k++) {
+                        if (found.get(k).getAddress().equals(d.getAddress())) {
+                            if (d.getName() != null) { // the name often arrives a moment later
+                                labels.set(k, d.getName() + "  " + d.getAddress()
+                                        + (d.getBondState() == BluetoothDevice.BOND_BONDED ? "  \u2713" : ""));
+                                adapter.notifyDataSetChanged();
+                            }
+                            return;
+                        }
+                    }
                     found.add(d);
                     String n = d.getName() == null ? "(no name)" : d.getName();
                     labels.add(n + "  " + d.getAddress()
                             + (d.getBondState() == BluetoothDevice.BOND_BONDED ? "  \u2713" : ""));
                     adapter.notifyDataSetChanged();
+                    if (dlg[0] != null) dlg[0].setTitle("\uD83D\uDD0D " + found.size());
                 } else if (BluetoothDevice.ACTION_BOND_STATE_CHANGED.equals(act)) {
                     int st = i.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, -1);
                     int prev = i.getIntExtra(BluetoothDevice.EXTRA_PREVIOUS_BOND_STATE, -1);
@@ -1749,6 +1802,8 @@ public class MainActivity extends Activity implements LocationListener {
         };
         IntentFilter f = new IntentFilter();
         f.addAction(BluetoothDevice.ACTION_FOUND);
+        f.addAction(BluetoothDevice.ACTION_NAME_CHANGED);
+        f.addAction(BluetoothAdapter.ACTION_DISCOVERY_FINISHED);
         f.addAction(BluetoothDevice.ACTION_BOND_STATE_CHANGED);
         f.addAction("android.bluetooth.device.action.PAIRING_REQUEST");
         f.setPriority(IntentFilter.SYSTEM_HIGH_PRIORITY);
@@ -1758,8 +1813,8 @@ public class MainActivity extends Activity implements LocationListener {
         }
         a.cancelDiscovery();
         a.startDiscovery();
-        new AlertDialog.Builder(this)
-                .setTitle("\uD83D\uDD0D Bluetooth (adapter plugged in, ignition on)")
+        dlg[0] = new AlertDialog.Builder(this)
+                .setTitle("\uD83D\uDD0D Searching... (adapter plugged in, ignition on)")
                 .setAdapter(adapter, new DialogInterface.OnClickListener() {
                     public void onClick(DialogInterface d, int which) {
                         BluetoothDevice dev = found.get(which);
@@ -1797,9 +1852,15 @@ public class MainActivity extends Activity implements LocationListener {
                         }
                     }
                 })
+                .setPositiveButton("Paired", new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface d, int w) {
+                        pairedList();
+                    }
+                })
                 .setNegativeButton("\u2716", null)
                 .setOnDismissListener(new DialogInterface.OnDismissListener() {
                     public void onDismiss(DialogInterface d) {
+                        open[0] = false;
                         try {
                             a.cancelDiscovery();
                         } catch (Exception ignored) {
