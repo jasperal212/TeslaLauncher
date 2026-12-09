@@ -1830,15 +1830,9 @@ public class MainActivity extends Activity implements LocationListener {
                         if (dev.getBondState() == BluetoothDevice.BOND_BONDED) {
                             useObd(dev.getAddress());
                             toast("OBD: " + dev.getName());
-                        } else {
-                            pinIdx[0] = 0;
-                            pairing[0] = dev;
-                            toast("Pairing... PIN 0000, then the others");
-                            try {
-                                dev.createBond();
-                            } catch (Throwable e) {
-                                toast("Pairing failed");
-                            }
+                        } else { // not paired: connect straight away, with no pairing and no PIN at all
+                            useObd(dev.getAddress());
+                            toast("Connecting without pairing (no PIN)...");
                         }
                     }
                 })
@@ -1886,6 +1880,25 @@ public class MainActivity extends Activity implements LocationListener {
                     }
                 })
                 .show();
+        try { // long press an unpaired device: pair it with PIN (0000 first) instead
+            dlg[0].getListView().setOnItemLongClickListener(new android.widget.AdapterView.OnItemLongClickListener() {
+                public boolean onItemLongClick(android.widget.AdapterView<?> parent, View view, int pos, long id) {
+                    BluetoothDevice dev = found.get(pos);
+                    if (dev.getBondState() == BluetoothDevice.BOND_BONDED) return true;
+                    a.cancelDiscovery();
+                    pinIdx[0] = 0;
+                    pairing[0] = dev;
+                    toast("Pairing with PIN 0000...");
+                    try {
+                        dev.createBond();
+                    } catch (Throwable e) {
+                        toast("Pairing failed");
+                    }
+                    return true;
+                }
+            });
+        } catch (Throwable ignored) {
+        }
     }
 
     /** All the usual PINs failed: let the user type the one printed on the adapter or its box. */
