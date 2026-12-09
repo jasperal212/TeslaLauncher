@@ -1,0 +1,45 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.muhammed.carlauncher'
+    compileSdk 33
+
+    defaultConfig {
+        applicationId "com.muhammed.carlauncher"
+        minSdk 21
+        targetSdk 22
+        versionCode 62
+        versionName "6.2"
+    }
+
+    // Every build (Android Studio and GitHub) is signed with the same key, so a new APK installs over the old one.
+    signingConfigs {
+        car {
+            storeFile file('../signing.keystore')
+            storePassword 'carlauncher'
+            keyAlias 'car'
+            keyPassword 'carlauncher'
+        }
+    }
+
+    buildTypes {
+        debug {
+            signingConfig signingConfigs.car
+        }
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.car
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    lint {
+        abortOnError false
+    }
+}
