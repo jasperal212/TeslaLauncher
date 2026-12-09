@@ -1723,9 +1723,16 @@ public class MainActivity extends Activity implements LocationListener {
                 new android.widget.ArrayAdapter<String>(this, android.R.layout.simple_list_item_1, labels);
         // common PINs of ELM327 adapters; each failed pairing moves on to the next one by itself
         final ArrayList<String> pins = new ArrayList<String>(java.util.Arrays.asList(
-                "1234", "0000", "6789", "1111", "0001", "8888", "9999"));
+                "0000", "1234", "6789", "1111", "0001", "8888", "9999"));
         final int[] pinIdx = {0};
         final BluetoothDevice[] pairing = {null};
+        try { // paired devices first (marked with a tick), the scan adds the unpaired ones below
+            for (BluetoothDevice b : a.getBondedDevices()) {
+                found.add(b);
+                labels.add((b.getName() == null ? "(no name)" : b.getName()) + "  " + b.getAddress() + "  \u2713");
+            }
+        } catch (Throwable ignored) {
+        }
         final android.os.Handler h = new android.os.Handler();
         final boolean[] open = {true};
         final AlertDialog[] dlg = {null};
@@ -1794,6 +1801,7 @@ public class MainActivity extends Activity implements LocationListener {
                     try {
                         String pin = pins.get(Math.min(pinIdx[0], pins.size() - 1));
                         d.setPin(pin.getBytes());
+                        try { abortBroadcast(); } catch (Throwable ignored2) { }
                         toast("PIN " + pin);
                     } catch (Throwable ignored) {
                     }
@@ -1825,7 +1833,7 @@ public class MainActivity extends Activity implements LocationListener {
                         } else {
                             pinIdx[0] = 0;
                             pairing[0] = dev;
-                            toast("Pairing... trying PIN 1234, then the others");
+                            toast("Pairing... PIN 0000, then the others");
                             try {
                                 dev.createBond();
                             } catch (Throwable e) {
