@@ -122,6 +122,7 @@ public class MainActivity extends Activity implements LocationListener {
     private FrameLayout root;
     private FrameLayout drawer;
     private TextView speedView;
+    private LinearLayout speedBlock;
     private TextView obdView, litresView;
     private TextView refuelView;
     private TextView odoView;
@@ -246,7 +247,18 @@ public class MainActivity extends Activity implements LocationListener {
         banner.setVisibility(View.GONE);
         root.addView(banner, new FrameLayout.LayoutParams(MATCH, WRAP, Gravity.TOP));
 
+        handler.postDelayed(new Runnable() {
+            public void run() {
+                killBackground();
+                handler.postDelayed(this, 180000);
+            }
+        }, 20000);
         camera = new CameraPanel(this);
+        camera.onNoCamera(new Runnable() {
+            public void run() {
+                openStockCamera();
+            }
+        });
         camera.onPinChanged(new Runnable() {
             public void run() {
                 prefs.edit().putBoolean("camera_pin", camera.pinned()).putBoolean("camera", true).apply();
@@ -451,13 +463,23 @@ public class MainActivity extends Activity implements LocationListener {
         speedRow.setGravity(Gravity.BOTTOM);
         left.addView(speedRow, new LinearLayout.LayoutParams(MATCH, WRAP));
 
+        speedBlock = new LinearLayout(this);
+        speedBlock.setOrientation(LinearLayout.HORIZONTAL);
+        speedBlock.setGravity(Gravity.BOTTOM);
+        speedRow.addView(speedBlock, new LinearLayout.LayoutParams(0, WRAP, 1f));
+        speedBlock.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+            public void onLayoutChange(View v, int l, int t, int r, int b, int ol, int ot, int or, int ob) {
+                if (r - l != or - ol) fitSpeed();
+            }
+        });
+
         speedView = new TextView(this);
         speedView.setText("--");
         speedView.setTextColor(TEXT);
         speedView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 56);
         speedView.setSingleLine(true);
         speedView.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
-        speedRow.addView(speedView);
+        speedBlock.addView(speedView);
 
         LinearLayout unitCol = new LinearLayout(this);
         unitCol.setOrientation(LinearLayout.VERTICAL);
@@ -474,10 +496,7 @@ public class MainActivity extends Activity implements LocationListener {
         gearView.setTypeface(Typeface.DEFAULT_BOLD);
         gearView.setSingleLine(true);
         unitCol.addView(gearView);
-        speedRow.addView(unitCol);
-
-        View spacer = new View(this);
-        speedRow.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1f));
+        speedBlock.addView(unitCol);
 
         limitView = new TextView(this);
         limitView.setTextColor(0xFF111111);
@@ -773,6 +792,10 @@ public class MainActivity extends Activity implements LocationListener {
         addIcon(bar, "\uD83D\uDCF7", "Camera", new Runnable() { public void run() {
             if (camera.pinned()) {
                 toast("\uD83D\uDCCC \u0627\u0644\u0643\u0627\u0645\u064A\u0631\u0627 \u0645\u062B\u0628\u062A\u0629 - \u0627\u0636\u063A\u0637 \u0627\u0644\u062F\u0628\u0648\u0633 \u0639\u0644\u0649 \u0634\u0627\u0634\u062A\u0647\u0627 \u0644\u0641\u0643\u0647\u0627");
+                return;
+            }
+            if (android.hardware.Camera.getNumberOfCameras() == 0) { // the unit wires the camera to its own app
+                openStockCamera();
                 return;
             }
             showCamera(!prefs.getBoolean("camera", true)); } });
@@ -1579,6 +1602,51 @@ public class MainActivity extends Activity implements LocationListener {
         else launchCategory(Intent.CATEGORY_APP_MUSIC, "No music app found");
     }
 
+    /** Many head units show the reverse camera only in their own app (AVIN / Camera): find it once, remember it. */
+    void openStockCamera() {
+        PackageManager pm = getPackageManager();
+        String saved = prefs.getString("cam_pkg", "");
+        if (saved.length() > 0) {
+            Intent li = pm.getLaunchIntentForPackage(saved);
+            if (li != null) {
+                try {
+                    startActivity(li);
+                    return;
+                } catch (Exception ignored) {
+                }
+            }
+            prefs.edit().remove("cam_pkg").apply();
+        }
+        final List<String> pk = new ArrayList<String>();
+        final List<String> names = new ArrayList<String>();
+        for (android.content.pm.ApplicationInfo ai : pm.getInstalledApplications(0)) {
+            if (ai.packageName.equals(getPackageName()) || pm.getLaunchIntentForPackage(ai.packageName) == null) continue;
+            String n = ai.packageName.toLowerCase();
+            String label = String.valueOf(pm.getApplicationLabel(ai));
+            String l = label.toLowerCase();
+            if (n.contains("avin") || n.contains("camera") || n.contains("backcar") || n.contains("cvbs")
+                    || n.contains("reverse") || n.contains("dvr") || l.contains("camera") || l.contains("avin")
+                    || l.contains("\u0643\u0627\u0645\u064A\u0631\u0627") || l.contains("aux")) {
+                pk.add(ai.packageName);
+                names.add(label + "\n" + ai.packageName);
+            }
+        }
+        if (pk.isEmpty()) {
+            toast("\uD83D\uDCF7 \u274C \u0645\u0627 \u0644\u0642\u064A\u062A \u062A\u0637\u0628\u064A\u0642 \u0643\u0627\u0645\u064A\u0631\u0627 \u0628\u0627\u0644\u0634\u0627\u0634\u0629");
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("\uD83D\uDCF7 \u0627\u062E\u062A\u0631 \u062A\u0637\u0628\u064A\u0642 \u0643\u0627\u0645\u064A\u0631\u0627 \u0627\u0644\u0634\u0627\u0634\u0629")
+                .setItems(names.toArray(new String[0]), new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface d, int which) {
+                        prefs.edit().putString("cam_pkg", pk.get(which)).apply();
+                        openStockCamera();
+                    }
+                })
+                .setNegativeButton("\u2716", null)
+                .show();
+    }
+
     void showCamera(boolean on) {
         if (on && Build.VERSION.SDK_INT >= 23
                 && checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
@@ -1705,10 +1773,32 @@ public class MainActivity extends Activity implements LocationListener {
                 } else if (++tries[0] < 24) {
                     h.postDelayed(this, 500);
                 } else {
-                    toast("\u26A0 Bluetooth would not turn on. Turn it on in the unit settings.");
+                    btUnavailableDialog(a);
                 }
             }
         }, 500);
+    }
+
+    /** Android's own Bluetooth stays off: on many head units the Bluetooth chip belongs to the unit's MCU, not to Android. */
+    private void btUnavailableDialog(BluetoothAdapter a) {
+        String msg = "\u0628\u0644\u0648\u062A\u0648\u062B \u0623\u0646\u062F\u0631\u0648\u064A\u062F \u0628\u0627\u0644\u0634\u0627\u0634\u0629 \u0645\u0637\u0641\u064A \u0648\u0645\u0627 \u0642\u062F\u0631\u062A \u0623\u0634\u063A\u0651\u0644\u0647 (state " + a.getState() + ").\n\n"
+                + "\u0639\u0644\u0649 \u0647\u0627\u0644\u0646\u0648\u0639 \u0645\u0646 \u0627\u0644\u0634\u0627\u0634\u0627\u062A \u0634\u0631\u064A\u062D\u0629 \u0627\u0644\u0628\u0644\u0648\u062A\u0648\u062B \u0645\u0646\u0641\u0635\u0644\u0629 \u0648\u0628\u062A\u062A\u062D\u0643\u0651\u0645 \u0641\u064A\u0647\u0627 \u0627\u0644\u0634\u0627\u0634\u0629 \u0646\u0641\u0633\u0647\u0627\u060C \u0648\u0627\u0644\u062A\u0637\u0628\u064A\u0642\u0627\u062A \u0645\u0627 \u0628\u062A\u0634\u0648\u0641\u0647\u0627. "
+                + "\u0647\u0627\u0644\u0634\u064A \u0645\u0634 \u0645\u0646 \u0627\u0644\u062A\u0637\u0628\u064A\u0642.";
+        AlertDialog.Builder b = new AlertDialog.Builder(this).setTitle("Bluetooth").setMessage(msg)
+                .setPositiveButton("OK", null);
+        Intent bt = getPackageManager().getLaunchIntentForPackage("com.microntek.bluetooth");
+        if (bt != null) {
+            final Intent open = bt;
+            b.setNeutralButton("Unit Bluetooth", new DialogInterface.OnClickListener() {
+                public void onClick(DialogInterface d, int w) {
+                    try {
+                        startActivity(open);
+                    } catch (Exception ignored) {
+                    }
+                }
+            });
+        }
+        b.show();
     }
 
     void scanObdNow() {
@@ -2113,10 +2203,61 @@ public class MainActivity extends Activity implements LocationListener {
         }
     }
 
+    /** Shrinks the speed digits until they fit, so the street-limit sign on the right is never pushed out. */
+    private void fitSpeed() {
+        if (speedView == null || speedBlock == null) return;
+        int avail = speedBlock.getWidth() - dp(54); // room kept for "km/h" and the gear
+        if (avail <= dp(40)) {
+            speedView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 40);
+            return;
+        }
+        android.text.TextPaint tp = new android.text.TextPaint(speedView.getPaint());
+        String t = speedView.getText().toString();
+        for (int sp = 56; sp >= 24; sp -= 2) {
+            tp.setTextSize(sp * getResources().getDisplayMetrics().scaledDensity);
+            if (tp.measureText(t) <= avail || sp == 24) {
+                speedView.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
+                return;
+            }
+        }
+    }
+
+    private long lastKill = 0;
+
+    /** Stops installed apps that run in the background for nothing (never system apps, never the music player in front). */
+    void killBackground() {
+        long now = android.os.SystemClock.uptimeMillis();
+        if (now - lastKill < 120000) return;
+        lastKill = now;
+        try {
+            android.app.ActivityManager am = (android.app.ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
+            PackageManager pm = getPackageManager();
+            List<android.app.ActivityManager.RunningAppProcessInfo> list = am.getRunningAppProcesses();
+            if (list == null) return;
+            for (android.app.ActivityManager.RunningAppProcessInfo pi : list) {
+                if (pi.importance < android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_SERVICE) continue;
+                for (String pkg : pi.pkgList) {
+                    if (pkg.equals(getPackageName())) continue;
+                    try {
+                        android.content.pm.ApplicationInfo ai = pm.getApplicationInfo(pkg, 0);
+                        if ((ai.flags & android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0) continue;
+                        if (pkg.contains("microntek") || pkg.contains("keyboard") || pkg.contains("inputmethod")) continue;
+                        am.killBackgroundProcesses(pkg);
+                    } catch (Exception ignored) {
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
     private void setSpeed(int v) {
         kmh = v;
         speedView.setText(String.valueOf(v));
-        speedView.setTextSize(TypedValue.COMPLEX_UNIT_SP, v >= 100 ? 46 : 56);
+        boolean moving = v >= 5;
+        if (moving && !RoadMap.light) killBackground(); // first moment of driving: free the memory
+        RoadMap.light = moving;
+        fitSpeed();
         if (car != null) car.setSpeed(v);
         checkSpeedAlert();
     }

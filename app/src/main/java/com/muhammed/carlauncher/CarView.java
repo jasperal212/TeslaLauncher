@@ -154,7 +154,7 @@ public class CarView extends View {
         drawCar(c);
         c.restore();
 
-        if (speedKmh >= 1f) postInvalidateDelayed(50);
+        if (speedKmh >= 1f) postInvalidateDelayed(100); // light: 10 frames a second while driving
         else lastFrame = 0;
     }
 

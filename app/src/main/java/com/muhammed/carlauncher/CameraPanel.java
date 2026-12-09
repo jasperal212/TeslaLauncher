@@ -27,6 +27,7 @@ class CameraPanel extends FrameLayout implements TextureView.SurfaceTextureListe
     private long lastFrame = 0;
     private final TextView pinBtn;
     private Runnable pinListener;
+    private Runnable noCameraAction;
 
     CameraPanel(Context c) {
         super(c);
@@ -92,6 +93,16 @@ class CameraPanel extends FrameLayout implements TextureView.SurfaceTextureListe
             open();
             postDelayed(watchdog, 3000);
         }
+    }
+
+    /** What a tap on the "no camera" message does (opens the unit's own camera app). */
+    void onNoCamera(Runnable r) {
+        noCameraAction = r;
+        message.setOnClickListener(new OnClickListener() {
+            public void onClick(View v) {
+                if (noCameraAction != null) noCameraAction.run();
+            }
+        });
     }
 
     void onPinChanged(Runnable r) {

@@ -250,13 +250,15 @@ class RoadMap extends View {
             centerLon = lon;
         }
         long now = System.currentTimeMillis();
-        if (now - lastMeDraw >= 450) { // a slow head unit cannot redraw thousands of roads every GPS fix
+        if (now - lastMeDraw >= (light ? 900 : 450)) { // a slow head unit cannot redraw thousands of roads every GPS fix
             lastMeDraw = now;
             invalidate();
         }
     }
 
     private long lastMeDraw = 0;
+    /** Set while the car is moving: the map redraws less often so the whole screen stays smooth. */
+    static volatile boolean light = false;
 
     void followMe() {
         touchedAt = 0;
