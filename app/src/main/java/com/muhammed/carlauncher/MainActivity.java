@@ -1659,7 +1659,44 @@ public class MainActivity extends Activity implements LocationListener {
 
     /** Picks the OBD adapter by hand, for adapters whose name is not recognised. */
     void chooseObd() {
-        scanObd();
+        new AlertDialog.Builder(this)
+                .setTitle("\uD83D\uDD27 OBD")
+                .setItems(new String[]{"\uD83D\uDCF6 WiFi", "\uD83D\uDD35 Bluetooth"},
+                        new DialogInterface.OnClickListener() {
+                            public void onClick(DialogInterface d, int which) {
+                                if (which == 0) askWifi();
+                                else scanObd();
+                            }
+                        })
+                .setNegativeButton("\u2716", null)
+                .show();
+    }
+
+    /** WiFi ELM327: join the adapter's WiFi network on the unit first, then type its address here. */
+    private void askWifi() {
+        String saved = prefs.getString("obd_address", "");
+        final EditText box = new EditText(this);
+        box.setText(saved.startsWith("wifi:") ? saved.substring(5) : "192.168.0.10:35000");
+        box.setSingleLine(true);
+        new AlertDialog.Builder(this)
+                .setTitle("\uD83D\uDCF6 WiFi OBD")
+                .setMessage("1) WiFi: " + "connect the unit to the adapter's network (WiFi OBDII...)\n2) address:")
+                .setView(box)
+                .setPositiveButton("OK", new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface d, int w) {
+                        String t = box.getText().toString().trim();
+                        if (t.length() == 0) return;
+                        useObd("wifi:" + t);
+                        toast("OBD WiFi: " + t);
+                    }
+                })
+                .setNeutralButton("WiFi \u2699", new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface d, int w) {
+                        openSystem(Settings.ACTION_WIFI_SETTINGS);
+                    }
+                })
+                .setNegativeButton("\u2716", null)
+                .show();
     }
 
     /** Already-paired devices, plus typing an adapter address by hand. */

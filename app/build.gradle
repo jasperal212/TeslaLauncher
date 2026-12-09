@@ -10,8 +10,8 @@ android {
         applicationId "com.muhammed.carlauncher"
         minSdk 21
         targetSdk 22
-        versionCode 67
-        versionName "6.7"
+        versionCode 68
+        versionName "6.8"
     }
 
     // Every build (Android Studio and GitHub) is signed with the same key, so a new APK installs over the old one.

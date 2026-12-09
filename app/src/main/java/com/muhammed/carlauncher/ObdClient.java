@@ -39,6 +39,7 @@ class ObdClient {
     private volatile boolean running = false;
     private Thread thread;
     private BluetoothSocket socket;
+    private java.net.Socket wifi;
     private InputStream in;
     private OutputStream out;
     private String lastCodes = "";
@@ -90,6 +91,11 @@ class ObdClient {
     }
 
     private void connectAndPoll() throws Exception {
+        if (preferred != null && preferred.startsWith("wifi:")) { // WiFi ELM327: plain TCP, no Bluetooth needed
+            connectWifi(preferred.substring(5));
+            runSession();
+            return;
+        }
         BluetoothAdapter ad = BluetoothAdapter.getDefaultAdapter();
         if (ad != null && !ad.isEnabled()) { // switch it on by ourselves and wait for it
             cb.onStatus("OBD: turning Bluetooth on...");
@@ -140,7 +146,34 @@ class ObdClient {
         socket = openSocket(dev);
         in = socket.getInputStream();
         out = socket.getOutputStream();
+        runSession();
+    }
 
+    /** ELM327 WiFi adapters are a TCP server (usually 192.168.0.10 port 35000) on their own WiFi network. */
+    private void connectWifi(String hostPort) throws Exception {
+        String host = hostPort;
+        int port = 35000;
+        int c = hostPort.lastIndexOf(':');
+        if (c > 0) {
+            host = hostPort.substring(0, c);
+            port = Integer.parseInt(hostPort.substring(c + 1));
+        }
+        cb.onStatus("OBD: WiFi " + host + ":" + port + " ...");
+        java.net.Socket s = new java.net.Socket();
+        try {
+            s.connect(new java.net.InetSocketAddress(host, port), 6000);
+        } catch (Exception e) {
+            try { s.close(); } catch (Exception ignored) { }
+            throw new IOException("WiFi: cannot reach " + host + ":" + port
+                    + " - is the unit connected to the adapter's WiFi network?");
+        }
+        s.setTcpNoDelay(true);
+        wifi = s;
+        in = s.getInputStream();
+        out = s.getOutputStream();
+    }
+
+    private void runSession() throws Exception {
         cmd("ATZ");
         cmd("ATE0");
         cmd("ATL0");
@@ -295,6 +328,11 @@ class ObdClient {
         } catch (Exception ignored) {
         }
         socket = null;
+        try {
+            if (wifi != null) wifi.close();
+        } catch (Exception ignored) {
+        }
+        wifi = null;
     }
 
     private static void sleep(long ms) {
