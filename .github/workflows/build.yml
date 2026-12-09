@@ -2,6 +2,8 @@ name: Build APK
 on:
   push:
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -17,3 +19,9 @@ jobs:
         with:
           name: TeslaLauncher-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+      - name: Publish APK to apk branch
+        run: |
+          mkdir /tmp/out && cp app/build/outputs/apk/debug/app-debug.apk /tmp/out/MZCars.apk
+          cd /tmp/out && git init -q -b apk && git config user.name ci && git config user.email ci@example.com
+          git add MZCars.apk && git commit -q -m "APK [skip ci]"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" apk
