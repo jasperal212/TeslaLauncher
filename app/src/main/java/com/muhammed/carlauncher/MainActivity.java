@@ -298,6 +298,12 @@ public class MainActivity extends Activity implements LocationListener {
         setContentView(root);
 
         if (savedInstanceState == null) welcome.play();
+        // First start (or something important still off): show the setup list after the welcome.
+        handler.postDelayed(new Runnable() {
+            public void run() {
+                if (!prefs.getBoolean("setup_done", false) || setupMissing() > 0) showSetup();
+            }
+        }, 7000);
         if (prefs.getBoolean("camera", true)) showCamera(true);
         if (prefs.getBoolean("camera_pin", false)) camera.setPinned(true);
         IntentFilter power = new IntentFilter();
@@ -2160,6 +2166,7 @@ public class MainActivity extends Activity implements LocationListener {
         camera.resume();
         startLocation();
         refreshStatusTexts();
+        if (setupRows != null) refreshSetup();
     }
 
     @Override
@@ -2655,6 +2662,138 @@ public class MainActivity extends Activity implements LocationListener {
     void clearEvents() {
         store.clear();
         refreshEvents();
+    }
+
+
+    // ================================================================ first-start setup list
+
+    private LinearLayout setupRows;
+    private AlertDialog setupDialog;
+
+    private boolean gpsOn() {
+        try {
+            return locationManager != null && locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private boolean btOn() {
+        BluetoothAdapter a = BluetoothAdapter.getDefaultAdapter();
+        return a != null && a.isEnabled();
+    }
+
+    private boolean canWriteSettings() {
+        return Build.VERSION.SDK_INT < 23 || Settings.System.canWrite(this);
+    }
+
+    private boolean isDefaultHome() {
+        try {
+            Intent i = new Intent(Intent.ACTION_MAIN);
+            i.addCategory(Intent.CATEGORY_HOME);
+            android.content.pm.ResolveInfo r = getPackageManager().resolveActivity(i, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY);
+            return r != null && r.activityInfo != null && getPackageName().equals(r.activityInfo.packageName);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /** How many of the important items (GPS, offline map) are still not done. */
+    private int setupMissing() {
+        int n = 0;
+        if (!gpsOn()) n++;
+        if (map == null || map.savedSquares() == 0) n++;
+        return n;
+    }
+
+    /** List shown on first start: every item says if it is done (green) or not (red), with a button to fix it. */
+    void showSetup() {
+        if (setupDialog != null && setupDialog.isShowing()) {
+            refreshSetup();
+            return;
+        }
+        setupRows = new LinearLayout(this);
+        setupRows.setOrientation(LinearLayout.VERTICAL);
+        setupRows.setPadding(dp(16), dp(8), dp(16), dp(8));
+        ScrollView sv = new ScrollView(this);
+        sv.addView(setupRows);
+        refreshSetup();
+        setupDialog = new AlertDialog.Builder(this)
+                .setTitle("MZ Cars - الإعداد الأول")
+                .setView(sv)
+                .setPositiveButton("تم ✔", new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface d, int w) {
+                        prefs.edit().putBoolean("setup_done", true).apply();
+                    }
+                })
+                .setNegativeButton("لاحقاً", null)
+                .show();
+        setupDialog.setOnDismissListener(new DialogInterface.OnDismissListener() {
+            public void onDismiss(DialogInterface d) {
+                setupRows = null;
+            }
+        });
+    }
+
+    private void refreshSetup() {
+        if (setupRows == null) return;
+        setupRows.removeAllViews();
+        boolean online = map != null && map.online();
+        int squares = map == null ? 0 : map.savedSquares();
+        setupRow("📍 الموقع GPS", gpsOn(), "فعّل", new Runnable() {
+            public void run() { safeStart(new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS), "Not available on this unit"); }
+        });
+        setupRow("🌐 الإنترنت (لتنزيل الخريطة - هوتسبوت الجوال)", online, "واي فاي", new Runnable() {
+            public void run() { safeStart(new Intent(Settings.ACTION_WIFI_SETTINGS), "Not available on this unit"); }
+        });
+        setupRow("🗺 الخريطة بدون نت" + (squares > 0 ? " (" + squares + ")" : ""), squares > 0, "نزّل", new Runnable() {
+            public void run() {
+                if (!map.online()) {
+                    toast("شغّل النت أول (هوتسبوت الجوال)");
+                    return;
+                }
+                downloadOfflineMap();
+            }
+        });
+        setupRow("🏠 الشاشة الرئيسية", isDefaultHome(), "اختر", new Runnable() {
+            public void run() { setAsDefaultHome(); }
+        });
+        setupRow("🎵 أغاني الجوال", media.hasAccess(), "فعّل", new Runnable() {
+            public void run() { safeStart(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"), "Not available on this unit"); }
+        });
+        setupRow("🔵 البلوتوث (OBD)", btOn(), "فعّل", new Runnable() {
+            public void run() { safeStart(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS), "Not available on this unit"); }
+        });
+        setupRow("☀ التحكم بالإضاءة", canWriteSettings(), "سماح", new Runnable() {
+            public void run() { allowSystemBrightness(); }
+        });
+    }
+
+    private void setupRow(String label, boolean ok, String action, final Runnable fix) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, dp(6), 0, dp(6));
+        TextView mark = new TextView(this);
+        mark.setText(ok ? "✅" : "❌");
+        mark.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
+        mark.setPadding(0, 0, dp(10), 0);
+        row.addView(mark);
+        TextView t = new TextView(this);
+        t.setText(label);
+        t.setTextColor(ok ? 0xFF1B7F3B : 0xFFB00020);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
+        row.addView(t, new LinearLayout.LayoutParams(0, WRAP, 1f));
+        if (!ok) {
+            android.widget.Button b = new android.widget.Button(this);
+            b.setText(action);
+            b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+            b.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) { fix.run(); }
+            });
+            row.addView(b, new LinearLayout.LayoutParams(dp(130), WRAP));
+        }
+        setupRows.addView(row, new LinearLayout.LayoutParams(MATCH, WRAP));
     }
 
     // ================================================================ boost, media access, home, diagnostics

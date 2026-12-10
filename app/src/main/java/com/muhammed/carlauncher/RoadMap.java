@@ -691,6 +691,11 @@ class RoadMap extends View {
         return busy;
     }
 
+    /** How many map squares are saved on the unit (0 = no offline map yet). */
+    int savedSquares() {
+        return have.size();
+    }
+
     boolean online() {
         ConnectivityManager cm = (ConnectivityManager) getContext().getSystemService(Context.CONNECTIVITY_SERVICE);
         NetworkInfo n = cm == null ? null : cm.getActiveNetworkInfo();

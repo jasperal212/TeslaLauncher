@@ -158,7 +158,8 @@ class ControlPanel extends FrameLayout {
                 btn("\uD83D\uDEE2", new Runnable() { public void run() { host.askOilInterval(); } }),
                 btn("\uD83D\uDD14", new Runnable() { public void run() { host.testAlert(); } }),
                 btn("\uD83D\uDDD1", new Runnable() { public void run() { host.clearEvents(); } }),
-                btn("\uD83D\uDCCA", new Runnable() { public void run() { host.showDiagnostics(); } })));
+                btn("\uD83D\uDCCA", new Runnable() { public void run() { host.showDiagnostics(); } }),
+                btn("\u2705", new Runnable() { public void run() { host.closeControls(); host.showSetup(); } })));
 
         // ---- more
         c.addView(section("\u2795"));
