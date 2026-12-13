@@ -1,0 +1,7 @@
+/* ألوان التصنيفات: obd=أزرق، بلوتوث=بنفسجي، واجهة=ذهبي، بناء=رمادي، إعداد=أخضر */
+a.tag[href="#obd"]{background:#3498db33;color:#3498db}
+a.tag[href="#بلوتوث"]{background:#5865f233;color:#7983f5}
+a.tag[href="#واجهة"]{background:#f1c40f33;color:#f1c40f}
+a.tag[href="#بناء"]{background:#95a5a633;color:#95a5a6}
+a.tag[href="#إعداد"]{background:#2ecc7133;color:#2ecc71}
+.markdown-rendered, .markdown-source-view{direction:rtl;text-align:right}
